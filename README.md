@@ -189,6 +189,34 @@ It listens at `http://localhost:8080`. The frontend defaults to this address,
 so start the API before running `npm run dev`. Set
 `VITE_API_BASE_URL` only when using a different API address.
 
+## Docker and deployment
+
+Run the API and Vite development server together from the repository root:
+
+```text
+docker compose up --build
+```
+
+Open `http://localhost:5173`; the API is available at
+`http://localhost:8080`. Stop both services with `docker compose down`.
+The API container currently packages `locations.csv` and `routes.csv`, so
+updating either file requires rebuilding and redeploying the image.
+
+For a public deployment, use the included Render blueprint for the C++ API and
+deploy `frontend/` as a Vite project on Vercel:
+
+1. Connect the repository to Render and deploy the blueprint in `render.yaml`.
+   The free service may sleep while idle. The API reads Render's `PORT` value
+   and listens on all interfaces.
+2. Create a Vercel project with the repository's `frontend/` directory as its
+   root. Use `npm run build` and `dist` as the output directory.
+3. Set `VITE_API_BASE_URL` in Vercel to the deployed Render API URL, for
+   example `https://travel-route-planner-api.onrender.com`, then redeploy.
+
+The Docker image runs on Linux. Core route search works there, but the optional
+Gemini endpoints are currently Windows-only in `ai/GeminiClient.h`. Keep API
+credentials out of the frontend and Docker image.
+
 ## Frontend
 
 The React/Vite frontend lives in [frontend/](./frontend). Install and run it

@@ -114,6 +114,16 @@ int main() {
     }
 #endif
     try {
+        unsigned long port = 8080;
+        const char* configuredPort = std::getenv("PORT");
+        if (configuredPort != nullptr && *configuredPort != '\0') {
+            char* end = nullptr;
+            port = std::strtoul(configuredPort, &end, 10);
+            if (end == configuredPort || *end != '\0' || port == 0 || port > 65535) {
+                throw std::runtime_error("PORT must be an integer between 1 and 65535.");
+            }
+        }
+
         const travel::Graph graph = travel::CsvParser::load("locations.csv", "routes.csv");
         const travel::ApiService api(graph);
         const Socket server = socket(AF_INET, SOCK_STREAM, 0);
@@ -121,14 +131,15 @@ int main() {
 
         sockaddr_in address = {};
         address.sin_family = AF_INET;
-        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        address.sin_port = htons(8080);
+        address.sin_addr.s_addr = htonl(INADDR_ANY);
+        address.sin_port = htons(static_cast<unsigned short>(port));
         if (bind(server, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0 ||
             listen(server, 16) != 0) {
             closeSocket(server);
-            throw std::runtime_error("Unable to bind API server to http://localhost:8080.");
+            throw std::runtime_error("Unable to bind API server to port " +
+                                     std::to_string(port) + ".");
         }
-        std::cout << "Routing API listening at http://localhost:8080\n";
+        std::cout << "Routing API listening on port " << port << '\n';
         while (true) {
             Socket client = accept(server, nullptr, nullptr);
             if (client == InvalidSocket) continue;
