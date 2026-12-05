@@ -43,6 +43,24 @@ int main() {
                   search.body.find("\"longitude\":0") != std::string::npos,
               "route locations must include coordinates");
 
+        travel::ApiResponse alternatives = api.handle(
+            {"POST", "/routes/alternatives",
+             "{\"origin\":\"A\",\"destination\":\"B\",\"preference\":\"fastest\"}"});
+        check(alternatives.status == 200 &&
+                  alternatives.body.find("\"alternatives\":[") != std::string::npos &&
+                  alternatives.body.find("\"transfers\":0") != std::string::npos &&
+                  alternatives.body.find("\"transfers\":1") != std::string::npos,
+              "route alternatives endpoint must return non-dominated itineraries");
+
+        travel::ApiResponse filteredAlternatives = api.handle(
+            {"POST", "/routes/alternatives",
+             "{\"origin\":\"A\",\"destination\":\"B\",\"transportTypes\":[\"bus\"],"
+             "\"maximumTransfers\":0}"});
+        check(filteredAlternatives.status == 200 &&
+                  filteredAlternatives.body.find("\"transfers\":0") != std::string::npos &&
+                  filteredAlternatives.body.find("\"transfers\":1") == std::string::npos,
+              "route alternatives endpoint must respect search filters");
+
         travel::ApiResponse filtered = api.handle(
             {"POST", "/routes/search",
              "{\"origin\":\"A\",\"destination\":\"B\",\"transportTypes\":[\"bus\"],"

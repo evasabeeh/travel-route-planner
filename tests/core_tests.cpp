@@ -48,6 +48,45 @@ void testRoutes() {
           "cheapest cost failed");
 }
 
+void testRouteTradeoffs() {
+    travel::Graph graph = graphWithRoutes();
+    travel::RoutingOptions options;
+    const std::vector<travel::Itinerary> alternatives =
+        travel::Dijkstra::findTradeoffs(graph, "A", "B", options);
+    check(alternatives.size() == 3, "Pareto frontier must keep each non-dominated route");
+    check(std::fabs(alternatives[0].totals.duration - 2.0f) < 0.001f,
+          "fastest preference must sort the fastest trade-off first");
+
+    bool foundFast = false;
+    bool foundCheap = false;
+    bool foundFewTransfers = false;
+    for (const travel::Itinerary& itinerary : alternatives) {
+        foundFast = foundFast ||
+            (std::fabs(itinerary.totals.duration - 2.0f) < 0.001f &&
+             itinerary.transfers == 1);
+        foundCheap = foundCheap ||
+            (std::fabs(itinerary.totals.cost - 200.0f) < 0.001f &&
+             itinerary.transfers == 1);
+        foundFewTransfers = foundFewTransfers ||
+            (std::fabs(itinerary.totals.cost - 300.0f) < 0.001f &&
+             itinerary.transfers == 0);
+    }
+    check(foundFast && foundCheap && foundFewTransfers,
+          "trade-offs must retain fast, cheap, and direct routes");
+
+    options.criterion = travel::RouteCriterion::Cheapest;
+    const std::vector<travel::Itinerary> cheapestFirst =
+        travel::Dijkstra::findTradeoffs(graph, "A", "B", options);
+    check(std::fabs(cheapestFirst[0].totals.cost - 200.0f) < 0.001f,
+          "cheapest preference must sort the lowest-cost trade-off first");
+
+    options.maximumTransfers = 0;
+    const std::vector<travel::Itinerary> directOnly =
+        travel::Dijkstra::findTradeoffs(graph, "A", "B", options);
+    check(directOnly.size() == 1 && directOnly[0].transfers == 0,
+          "trade-offs must respect the transfer limit");
+}
+
 void testMultiStopAndErrors() {
     writeFile(locationsFile, "A,Alpha,0,0\nB,Beta,1,1\nC,Gamma,2,2\n");
     writeFile(routesFile, "Alpha,Gamma,bus,2,20,First\nGamma,Beta,bus,3,30,Second\n");
@@ -87,6 +126,7 @@ void testMalformedAndEmpty() {
 int main() {
     try {
         testRoutes();
+        testRouteTradeoffs();
         testMultiStopAndErrors();
         testMalformedAndEmpty();
         std::remove(locationsFile);

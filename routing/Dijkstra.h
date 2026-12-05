@@ -9,6 +9,7 @@
 #include <queue>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "Graph.h"
 #include "RouteScorer.h"
@@ -31,6 +32,121 @@ public:
         RoutingOptions options;
         options.criterion = criterion;
         return findInternal(graph, originCountry, destinationCountry, options);
+    }
+
+    static std::vector<Itinerary> findTradeoffs(
+        const Graph& graph, const std::string& originCountry,
+        const std::string& destinationCountry, const RoutingOptions& options) {
+        const Location* origin = graph.findByCountry(originCountry);
+        const Location* destination = graph.findByCountry(destinationCountry);
+        if (origin == nullptr || destination == nullptr || origin == destination) return {};
+
+        struct Label {
+            const Location* location;
+            float cost;
+            float duration;
+            unsigned int transfers;
+            std::vector<const Route*> routes;
+            bool active;
+        };
+
+        std::vector<Label> labels;
+        std::map<const Location*, std::vector<std::size_t>> frontier;
+        std::vector<std::size_t> pending;
+        Label start = {origin, 0.0f, 0.0f, 0, {}, true};
+        labels.push_back(start);
+        frontier[origin].push_back(0);
+        pending.push_back(0);
+
+        for (std::size_t next = 0; next < pending.size(); ++next) {
+            const std::size_t currentIndex = pending[next];
+            if (!labels[currentIndex].active) continue;
+            const Label current = labels[currentIndex];
+            if (current.location == destination) continue;
+
+            for (const std::unique_ptr<Route>& route : graph.routes()) {
+                if (route->origin != current.location) continue;
+                if (!options.allowedTransport.empty() &&
+                    options.allowedTransport.count(route->transport) == 0) continue;
+                const unsigned int transfers =
+                    static_cast<unsigned int>(current.routes.size());
+                if (options.maximumTransfers >= 0 &&
+                    transfers > static_cast<unsigned int>(options.maximumTransfers)) continue;
+
+                Label candidate = {
+                    route->destination,
+                    current.cost + route->cost,
+                    current.duration + route->time,
+                    transfers,
+                    current.routes,
+                    true
+                };
+                candidate.routes.push_back(route.get());
+
+                std::vector<std::size_t>& destinationFrontier = frontier[route->destination];
+                bool isDominated = false;
+                for (std::size_t existingIndex : destinationFrontier) {
+                    const Label& existing = labels[existingIndex];
+                    if (existing.cost <= candidate.cost &&
+                        existing.duration <= candidate.duration &&
+                        existing.transfers <= candidate.transfers) {
+                        isDominated = true;
+                        break;
+                    }
+                }
+                if (isDominated) continue;
+
+                destinationFrontier.erase(
+                    std::remove_if(destinationFrontier.begin(), destinationFrontier.end(),
+                        [&](std::size_t existingIndex) {
+                            Label& existing = labels[existingIndex];
+                            const bool dominated =
+                                candidate.cost <= existing.cost &&
+                                candidate.duration <= existing.duration &&
+                                candidate.transfers <= existing.transfers;
+                            if (dominated) existing.active = false;
+                            return dominated;
+                        }),
+                    destinationFrontier.end());
+
+                const std::size_t candidateIndex = labels.size();
+                labels.push_back(candidate);
+                destinationFrontier.push_back(candidateIndex);
+                pending.push_back(candidateIndex);
+            }
+        }
+
+        std::vector<std::size_t> results = frontier[destination];
+        std::stable_sort(results.begin(), results.end(),
+            [&](std::size_t leftIndex, std::size_t rightIndex) {
+                const Label& left = labels[leftIndex];
+                const Label& right = labels[rightIndex];
+                if (options.criterion == RouteCriterion::Cheapest) {
+                    if (left.cost != right.cost) return left.cost < right.cost;
+                    if (left.duration != right.duration) return left.duration < right.duration;
+                } else {
+                    if (left.duration != right.duration) return left.duration < right.duration;
+                    if (left.cost != right.cost) return left.cost < right.cost;
+                }
+                return left.transfers < right.transfers;
+            });
+
+        std::vector<Itinerary> itineraries;
+        for (std::size_t resultIndex : results) {
+            const Label& label = labels[resultIndex];
+            Itinerary itinerary;
+            itinerary.origin = originCountry;
+            itinerary.destination = destinationCountry;
+            itinerary.totals = {label.cost, label.duration};
+            itinerary.transfers = label.transfers;
+            for (const Route* route : label.routes) {
+                itinerary.segments.push_back({
+                    *route->origin, *route->destination, route->transport,
+                    {route->cost, route->time}, route->note});
+            }
+            itineraries.push_back(itinerary);
+        }
+        return itineraries;
     }
 
 private:

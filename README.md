@@ -14,6 +14,8 @@
 - Uses Graph data structure
 - Filter by transport type and maximum transfers
 - Fastest or cheapest preference
+- Pareto-optimal route options compared by cost, duration, and transfers
+- Animated airplane playback along the route with a single play/pause control
 
 ## Implementation
 
@@ -146,6 +148,7 @@ The C++ contract is represented by `Itinerary`, `RouteSegment`,
 
 - `GET /locations`
 - `POST /routes/search`
+- `POST /routes/alternatives` (non-dominated routes across cost, duration, and transfers)
 - `GET /routes/{id}`
 - `POST /preferences/parse` (optional Gemini-powered preference extraction)
 - `POST /routes/explain` (optional Gemini-powered explanation of a deterministic itinerary)
@@ -171,6 +174,7 @@ server library or web framework. API tests run with `mingw32-make -f travel.make
 | --- | --- | --- |
 | GET | `/locations` | Return supported countries, capitals, and coordinates. |
 | POST | `/routes/search` | Calculate a fastest or cheapest itinerary with filters. |
+| POST | `/routes/alternatives` | Return non-dominated itineraries across cost, duration, and transfers, honoring the same filters. |
 | GET | `/routes/{id}` | Return details for a stored route. |
 | POST | `/preferences/parse` | Extract and validate search preferences with Gemini. |
 | POST | `/routes/explain` | Explain an already-calculated itinerary with Gemini. |
@@ -232,6 +236,13 @@ npm run dev
 Set `VITE_API_BASE_URL` when the HTTP API is running on a different address.
 The UI expects the API response for locations and routes so it never displays
 substitute route data.
+The results page includes a route trade-off explorer. Its alternatives endpoint
+uses a multi-label graph search to keep itineraries that are not dominated on
+cost, duration, and transfer count, ordered by the requested priority.
+The route map uses OpenFreeMap's no-key vector tiles with a customized orange
+water style; OpenStreetMap attribution is displayed on the map.
+Journey playback animates an airplane marker along the route using a single
+play/pause control.
 
 Run frontend tests and generate a local coverage report with:
 

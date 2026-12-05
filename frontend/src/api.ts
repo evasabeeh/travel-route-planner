@@ -1,4 +1,4 @@
-import type { AiExplanation, AiPreferences, ApiError, Itinerary, Location, SearchRequest } from "./types";
+import type { AiExplanation, AiPreferences, ApiError, Itinerary, Location, RouteAlternatives, SearchRequest } from "./types";
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
 
@@ -28,6 +28,15 @@ export async function searchRoutes(input: SearchRequest, signal?: AbortSignal): 
     body: JSON.stringify(input),
     signal,
   });
+}
+
+export async function searchRouteAlternatives(input: SearchRequest, signal?: AbortSignal): Promise<Itinerary[]> {
+  const response = await request<RouteAlternatives>("/routes/alternatives", {
+    method: "POST",
+    body: JSON.stringify(input),
+    signal,
+  });
+  return response.alternatives;
 }
 
 export async function parsePreferences(prompt: string): Promise<AiPreferences> {

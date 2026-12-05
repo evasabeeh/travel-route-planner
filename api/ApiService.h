@@ -36,6 +36,9 @@ public:
             if (request.method == "POST" && request.path == "/routes/search") {
                 return search(request.body);
             }
+            if (request.method == "POST" && request.path == "/routes/alternatives") {
+                return alternatives(request.body);
+            }
             if (request.method == "POST" && request.path == "/preferences/parse") {
                 return parsePreferences(request.body);
             }
@@ -154,31 +157,13 @@ private:
     ApiResponse search(const std::string& body) const {
         const std::string origin = value(body, "origin");
         const std::string destination = value(body, "destination");
-        const std::string preference = value(body, "preference");
         if (origin.empty() || destination.empty()) {
             return error(400, "VALIDATION_ERROR",
                          "origin and destination are required.");
         }
         RoutingOptions options;
-        if (preference == "cheapest") {
-            options.criterion = RouteCriterion::Cheapest;
-        } else if (preference == "fastest" || preference.empty()) {
-            options.criterion = RouteCriterion::Fastest;
-        } else {
-            return error(400, "VALIDATION_ERROR",
-                         "preference must be fastest or cheapest.");
-        }
-        options.maximumTransfers = integerValue(body, "maximumTransfers", -1);
-        if (options.maximumTransfers < -1) {
-            return error(400, "VALIDATION_ERROR",
-                         "maximumTransfers must be zero or greater.");
-        }
-        const std::string transports = stringArray(body, "transportTypes");
-        for (const char* type : {"plane", "train", "bus"}) {
-            if (transports.find(std::string("\"") + type + "\"") != std::string::npos) {
-                options.allowedTransport.insert(transportTypeFromString(type));
-            }
-        }
+        ApiResponse failure = {0, "", ""};
+        if (!parseRoutingOptions(body, options, failure)) return failure;
         const PathResult result = Dijkstra::find(
             graph_, origin, destination, options);
         if (!result.found) {
@@ -186,6 +171,66 @@ private:
             return error(status, result.error.code, result.error.message);
         }
         return itineraryJson(result.itinerary);
+    }
+
+    ApiResponse alternatives(const std::string& body) const {
+        const std::string origin = value(body, "origin");
+        const std::string destination = value(body, "destination");
+        if (origin.empty() || destination.empty()) {
+            return error(400, "VALIDATION_ERROR",
+                         "origin and destination are required.");
+        }
+        RoutingOptions options;
+        ApiResponse failure = {0, "", ""};
+        if (!parseRoutingOptions(body, options, failure)) return failure;
+
+        const PathResult route = Dijkstra::find(graph_, origin, destination, options);
+        if (!route.found) {
+            const int status = route.error.code == "NO_ROUTE" ? 404 : 400;
+            return error(status, route.error.code, route.error.message);
+        }
+
+        const std::vector<Itinerary> itineraries = Dijkstra::findTradeoffs(
+            graph_, origin, destination, options);
+        if (itineraries.empty()) {
+            return error(500, "ALTERNATIVES_UNAVAILABLE",
+                         "Route alternatives could not be calculated.");
+        }
+        std::ostringstream json;
+        json << "{\"alternatives\":[";
+        for (std::size_t i = 0; i < itineraries.size(); ++i) {
+            if (i != 0) json << ',';
+            json << itineraryBody(itineraries[i]);
+        }
+        json << "]}";
+        return {200, json.str(), "application/json"};
+    }
+
+    static bool parseRoutingOptions(const std::string& body, RoutingOptions& options,
+                                   ApiResponse& failure) {
+        const std::string preference = value(body, "preference");
+        if (preference == "cheapest") {
+            options.criterion = RouteCriterion::Cheapest;
+        } else if (preference == "fastest" || preference.empty()) {
+            options.criterion = RouteCriterion::Fastest;
+        } else {
+            failure = error(400, "VALIDATION_ERROR",
+                            "preference must be fastest or cheapest.");
+            return false;
+        }
+        options.maximumTransfers = integerValue(body, "maximumTransfers", -1);
+        if (options.maximumTransfers < -1) {
+            failure = error(400, "VALIDATION_ERROR",
+                            "maximumTransfers must be zero or greater.");
+            return false;
+        }
+        const std::string transports = stringArray(body, "transportTypes");
+        for (const char* type : {"plane", "train", "bus"}) {
+            if (transports.find(std::string("\"") + type + "\"") != std::string::npos) {
+                options.allowedTransport.insert(transportTypeFromString(type));
+            }
+        }
+        return true;
     }
 
     ApiResponse parsePreferences(const std::string& body) const {
@@ -222,6 +267,10 @@ private:
     }
 
     static ApiResponse itineraryJson(const Itinerary& itinerary) {
+        return {200, itineraryBody(itinerary), "application/json"};
+    }
+
+    static std::string itineraryBody(const Itinerary& itinerary) {
         std::ostringstream json;
         json << "{\"origin\":\"" << escape(itinerary.origin)
              << "\",\"destination\":\"" << escape(itinerary.destination)
@@ -242,7 +291,7 @@ private:
             json << '}';
         }
         json << "]}";
-        return {200, json.str(), "application/json"};
+        return json.str();
     }
 
     static std::string locationJson(const Location& location) {

@@ -1,11 +1,72 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { CircleMarker, MapContainer, Polyline, TileLayer, Tooltip, useMap } from "react-leaflet";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { maplibreGL } from "@maplibre/maplibre-gl-leaflet";
+import type { Map as MapLibreMap } from "maplibre-gl";
+import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
+import { CircleMarker, MapContainer, Marker, Polyline, Tooltip, useMap, ZoomControl } from "react-leaflet";
 import { Link } from "react-router-dom";
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, RefObject } from "react";
-import type { LatLngTuple } from "leaflet";
+import { divIcon, type LatLngTuple } from "leaflet";
 import { formatRouteCost } from "../currency";
 import { routeSearchHref } from "../routeSearchParams";
-import type { Itinerary, RoutePreference, RouteSegment, SearchRequest } from "../types";
+import type { Itinerary, RouteSegment, SearchRequest } from "../types";
+
+const OPEN_FREE_MAP_STYLE = "https://tiles.openfreemap.org/styles/positron";
+const ORANGE_WATER_COLOR = "#f66a00";
+const PLAYBACK_TICK_MS = 100;
+const PLAYBACK_DURATION_MS = 20_000;
+
+function OrangeBasemap({ onTileError }: { onTileError: () => void }) {
+  const leafletMap = useMap();
+  useEffect(() => {
+    let layer: ReturnType<typeof maplibreGL> | undefined;
+    let maplibreMap: MapLibreMap | undefined;
+    let isDisposed = false;
+    const applyOrangeTheme = () => {
+      if (!maplibreMap) return;
+      if (maplibreMap.getLayer("background")) {
+        maplibreMap.setPaintProperty("background", "background-color", "#f2f2f2");
+      }
+      if (maplibreMap.getLayer("park")) {
+        maplibreMap.setPaintProperty("park", "fill-color", "#e9e9e9");
+      }
+      if (maplibreMap.getLayer("water")) {
+        maplibreMap.setPaintProperty("water", "fill-color", ORANGE_WATER_COLOR);
+      }
+      if (maplibreMap.getLayer("waterway")) {
+        maplibreMap.setPaintProperty("waterway", "line-color", ORANGE_WATER_COLOR);
+      }
+    };
+
+    void Promise.all([
+      import("maplibre-gl"),
+      import("@maplibre/maplibre-gl-leaflet"),
+    ])
+      .then(([{ setWorkerUrl }, { maplibreGL }]) => {
+        if (isDisposed) return;
+        setWorkerUrl(maplibreWorkerUrl);
+        layer = maplibreGL({ style: OPEN_FREE_MAP_STYLE });
+        layer.addTo(leafletMap);
+        const mapInstance = layer.getMaplibreMap();
+        maplibreMap = mapInstance;
+        mapInstance.on("style.load", applyOrangeTheme);
+        mapInstance.on("error", onTileError);
+        if (mapInstance.isStyleLoaded()) applyOrangeTheme();
+      })
+      .catch(() => {
+        if (!isDisposed) onTileError();
+      });
+
+    return () => {
+      isDisposed = true;
+      if (maplibreMap) {
+        maplibreMap.off("style.load", applyOrangeTheme);
+        maplibreMap.off("error", onTileError);
+      }
+      if (layer) leafletMap.removeLayer(layer);
+    };
+  }, [leafletMap, onTileError]);
+  return null;
+}
 
 function FitRouteBounds({ positions }: { positions: LatLngTuple[] }) {
   const map = useMap();
@@ -27,11 +88,84 @@ function ResizeMapOnFullscreenChange({ isFullscreen }: { isFullscreen: boolean }
   return null;
 }
 
-export function RouteMap({ itinerary }: { itinerary: Itinerary }) {
+function getJourneyPlayback(segments: RouteSegment[], elapsedHours: number) {
+  let remainingHours = Math.max(elapsedHours, 0);
+
+  for (let index = 0; index < segments.length; index += 1) {
+    const segment = segments[index];
+    const duration = Math.max(segment.duration, 0);
+    if (remainingHours < duration || index === segments.length - 1) {
+      const progress = duration === 0 ? 1 : Math.min(remainingHours / duration, 1);
+      return {
+        position: [
+          segment.origin.latitude + (segment.destination.latitude - segment.origin.latitude) * progress,
+          segment.origin.longitude + (segment.destination.longitude - segment.origin.longitude) * progress,
+        ] as LatLngTuple,
+        segmentIndex: index,
+      };
+    }
+    remainingHours -= duration;
+  }
+
+  return null;
+}
+
+function getSegmentBearing(segment: RouteSegment): number {
+  const toRadians = (degrees: number) => degrees * Math.PI / 180;
+  const latitude1 = toRadians(segment.origin.latitude);
+  const latitude2 = toRadians(segment.destination.latitude);
+  const longitudeDifference = toRadians(segment.destination.longitude - segment.origin.longitude);
+  const y = Math.sin(longitudeDifference) * Math.cos(latitude2);
+  const x = Math.cos(latitude1) * Math.sin(latitude2) -
+    Math.sin(latitude1) * Math.cos(latitude2) * Math.cos(longitudeDifference);
+  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+}
+
+export function RouteMap({ itinerary, sticky = false }: { itinerary: Itinerary; sticky?: boolean }) {
   const [tileError, setTileError] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [fullscreenError, setFullscreenError] = useState("");
+  const [playbackHours, setPlaybackHours] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(false);
   const mapElement = useRef<HTMLDivElement>(null);
+  const handleTileError = useCallback(() => setTileError(true), []);
+  const totalJourneyDuration = useMemo(
+    () => itinerary.segments.reduce((total, segment) => total + Math.max(segment.duration, 0), 0),
+    [itinerary.segments],
+  );
+  const playback = useMemo(
+    () => getJourneyPlayback(itinerary.segments, playbackHours),
+    [itinerary.segments, playbackHours],
+  );
+  const playbackIcon = useMemo(() => {
+    if (!playback) return null;
+    const bearing = getSegmentBearing(itinerary.segments[playback.segmentIndex]);
+    return divIcon({
+      className: "journey-playback-div-icon",
+      html: `<div class="journey-playback-plane" style="--journey-bearing:${bearing}deg" role="img" aria-label="Airplane in flight"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3-1 3 1v-1.5L13 19v-5.5L21 16z"/></svg></div>`,
+      iconSize: [38, 38],
+      iconAnchor: [19, 19],
+    });
+  }, [itinerary.segments, playback]);
+
+  useEffect(() => {
+    setPlaybackHours(0);
+    setIsPlaying(false);
+  }, [itinerary]);
+
+  useEffect(() => {
+    if (!isPlaying || totalJourneyDuration <= 0) return;
+    const step = totalJourneyDuration * PLAYBACK_TICK_MS / PLAYBACK_DURATION_MS;
+    const timer = window.setInterval(() => {
+      setPlaybackHours((hours) => Math.min(totalJourneyDuration, hours + step));
+    }, PLAYBACK_TICK_MS);
+    return () => window.clearInterval(timer);
+  }, [isPlaying, totalJourneyDuration]);
+
+  useEffect(() => {
+    if (isPlaying && playbackHours >= totalJourneyDuration) setIsPlaying(false);
+  }, [isPlaying, playbackHours, totalJourneyDuration]);
+
   useEffect(() => {
     const updateFullscreenState = () => {
       const active = document.fullscreenElement === mapElement.current;
@@ -69,8 +203,17 @@ export function RouteMap({ itinerary }: { itinerary: Itinerary }) {
     }
   };
 
+  const togglePlayback = () => {
+    if (isPlaying) {
+      setIsPlaying(false);
+      return;
+    }
+    if (playbackHours >= totalJourneyDuration) setPlaybackHours(0);
+    setIsPlaying(true);
+  };
+
   return (
-    <div ref={mapElement} className="route-map-shell route-depth-card relative isolate h-152 overflow-hidden rounded-[2.8rem] border border-white/80 bg-panel shadow-[0_2.4rem_6rem_var(--color-shadow-dark)] max-sm:h-120 max-sm:rounded-3xl" role="group" aria-labelledby="route-map-title" aria-describedby="route-map-description">
+    <div ref={mapElement} className={`route-map-shell route-depth-card relative isolate ${sticky ? "route-map-shell--sticky" : "h-152"} overflow-hidden rounded-[2.8rem] border border-white/80 bg-panel shadow-[0_2.4rem_6rem_var(--color-shadow-dark)] max-sm:h-120 max-sm:rounded-3xl`} role="group" aria-labelledby="route-map-title" aria-describedby="route-map-description">
       <h2 id="route-map-title" className="sr-only">Route map</h2>
       <p id="route-map-description" className="sr-only">Route from {itinerary.origin} to {itinerary.destination}. Stops in order: {stopDescription}. The step-by-step itinerary below provides the same route as text.</p>
       <div className="pointer-events-none absolute inset-x-0 top-0 z-500 flex items-start justify-between gap-3 p-5 max-sm:p-3">
@@ -82,20 +225,25 @@ export function RouteMap({ itinerary }: { itinerary: Itinerary }) {
           <span className="rounded-full border border-white/75 bg-white/90 px-3 py-2 text-xs font-bold text-green-dark shadow-[0_1rem_3rem_var(--color-shadow-dark)] backdrop-blur-md max-sm:hidden">
             {itinerary.segments.length} {itinerary.segments.length === 1 ? "leg" : "legs"}
           </span>
+          {playback && totalJourneyDuration > 0 && <button
+            type="button"
+            className="pointer-events-auto rounded-full border border-white/75 bg-coral px-4 py-2.5 text-xs font-bold text-white shadow-[0_1rem_3rem_var(--color-shadow-dark)] transition hover:-translate-y-0.5 hover:bg-coral-hover focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-coral/40"
+            onClick={togglePlayback}
+            aria-label={isPlaying ? "Pause journey" : "Play journey"}
+          >
+            {isPlaying ? "Pause" : "Play"}
+          </button>}
           <button type="button" className="pointer-events-auto rounded-full border border-white/75 bg-navy px-4 py-2.5 text-xs font-bold text-white shadow-[0_1rem_3rem_var(--color-shadow-dark)] transition hover:-translate-y-0.5 hover:bg-coral focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-coral/40" onClick={toggleFullscreen} aria-label={isFullscreen ? "Exit fullscreen map" : "Show map fullscreen"} aria-pressed={isFullscreen}>
             {isFullscreen ? "Exit fullscreen" : "Full screen"}
           </button>
         </div>
       </div>
-      <MapContainer className="h-full w-full" center={positions[0]} zoom={3} scrollWheelZoom={false}>
-        <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          eventHandlers={{ tileerror: () => setTileError(true) }}
-        />
+      <MapContainer className="h-full w-full" center={positions[0]} zoom={3} scrollWheelZoom={false} zoomControl={false}>
+        <ZoomControl position="bottomleft" />
+        <OrangeBasemap onTileError={handleTileError} />
         <FitRouteBounds positions={positions} />
         <ResizeMapOnFullscreenChange isFullscreen={isFullscreen} />
-        <Polyline positions={positions} pathOptions={{ color: "var(--color-coral)", weight: 5, opacity: 0.96, lineCap: "round", lineJoin: "round", className: "route-map-line" }} />
+        <Polyline positions={positions} pathOptions={{ color: "#000000", weight: 5, opacity: 0.96, lineCap: "round", lineJoin: "round", className: "route-map-line" }} />
         {points.map((point, index) => (
           <CircleMarker
             key={`${point.country}-${index}`}
@@ -112,6 +260,12 @@ export function RouteMap({ itinerary }: { itinerary: Itinerary }) {
             <Tooltip direction="top" offset={[0, -8]} permanent>{point.capital}</Tooltip>
           </CircleMarker>
         ))}
+        {playback && playbackIcon && <Marker
+          position={playback.position}
+          icon={playbackIcon}
+          zIndexOffset={1000}
+          keyboard={false}
+        />}
       </MapContainer>
       {isFullscreen && <DraggableRouteDetails itinerary={itinerary} mapElement={mapElement} />}
       {fullscreenError && <p className="absolute inset-x-4 bottom-4 z-600 rounded-xl bg-white/95 p-3 text-sm text-error shadow" role="alert">{fullscreenError}</p>}
@@ -208,7 +362,7 @@ function DraggableRouteDetails({ itinerary, mapElement }: {
         {itinerary.segments.map((segment, index) => (
           <li key={`${segment.origin.country}-${index}`}>
             <strong>{segment.origin.capital} <span aria-hidden="true">→</span> {segment.destination.capital}</strong>
-            <span className="capitalize">{segment.transport} · {segment.duration}h</span>
+            <span className="capitalize">{segment.transport} · {segment.duration}h · {formatRouteCost(segment.cost)}</span>
           </li>
         ))}
       </ol>
@@ -318,30 +472,45 @@ export function ItineraryCard({ itinerary }: { itinerary: Itinerary }) {
   );
 }
 
-export function RouteComparison({ itinerary, primary, request, alternatePreference, isLoading, error, onRetry }: {
-  itinerary?: Itinerary;
+export function RouteTradeoffExplorer({ itineraries, primary, request, isLoading, error, onRetry }: {
+  itineraries?: Itinerary[];
   primary: Itinerary;
   request: SearchRequest;
-  alternatePreference: RoutePreference;
   isLoading: boolean;
   error?: string;
   onRetry: () => void;
 }) {
   return (
     <div className="route-depth-card mt-6 rounded-[2.5rem] border border-white bg-[linear-gradient(145deg,#fff,#f3f7f2)] p-6 shadow-[0_1.4rem_4rem_var(--color-shadow)] max-sm:rounded-3xl max-sm:p-5">
-      <p className="mb-2 text-xs font-bold uppercase tracking-[.12em] text-green">A different pace</p>
-      <h2 className="font-display text-[1.8rem] font-semibold">Compare options</h2>
-      <p className="text-sm leading-6 text-muted">See how the alternate priority changes this journey.</p>
-      {isLoading && <p className="my-4 rounded-lg bg-green-pale p-3 text-sm text-green-dark" role="status">Finding the alternate route…</p>}
-      {error && <div className="my-4 rounded-lg bg-warning-bg p-3 text-sm text-warning-text" role="alert"><p>{error}</p><button type="button" className="mt-2 rounded-lg border border-warning-text px-3 py-1.5 font-bold focus-visible:ring-4 focus-visible:ring-coral/40" onClick={onRetry}>Retry alternate route</button></div>}
-      {itinerary && <div className="my-4 rounded-lg bg-green-pale p-3 text-sm">
-        <div className="flex justify-between gap-3">
-          <div><span className="block text-muted-light">{alternatePreference === "fastest" ? "Fastest" : "Best value"}</span><strong>{itinerary.totalDuration}h · {formatRouteCost(itinerary.totalCost)}</strong></div>
-          <span className="shrink-0">{itinerary.transfers} transfers</span>
-        </div>
-        <p className="mt-2 border-t border-green-dark/15 pt-2 text-xs font-medium text-green-dark">
-          Compared with the recommended route: {getRouteTradeoffs(primary, itinerary).join(" · ")}.
-        </p>
+      <p className="mb-2 text-xs font-bold uppercase tracking-[.12em] text-green">Choose your trade-off</p>
+      <h2 className="font-display text-[1.8rem] font-semibold">Route options</h2>
+      <p className="text-sm leading-6 text-muted">Each option is non-dominated: improving its cost, duration, or transfers means giving up on another.</p>
+      {isLoading && <p className="my-4 rounded-lg bg-green-pale p-3 text-sm text-green-dark" role="status">Finding route options…</p>}
+      {error && <div className="my-4 rounded-lg bg-warning-bg p-3 text-sm text-warning-text" role="alert"><p>{error}</p><button type="button" className="mt-2 rounded-lg border border-warning-text px-3 py-1.5 font-bold focus-visible:ring-4 focus-visible:ring-coral/40" onClick={onRetry}>Retry route options</button></div>}
+      {itineraries && <div className="my-4 grid gap-3">
+        {itineraries.map((itinerary, index) => {
+          const isRecommended = itinerary.totalCost === primary.totalCost &&
+            itinerary.totalDuration === primary.totalDuration &&
+            itinerary.transfers === primary.transfers;
+          const title = index === 0
+            ? request.preference === "fastest" ? "Fastest option" : "Lowest cost option"
+            : `Trade-off ${index}`;
+          return <article key={`${itinerary.totalCost}-${itinerary.totalDuration}-${itinerary.transfers}-${index}`} className="rounded-2xl border border-border-green bg-green-pale p-4 text-sm">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h3 className="font-bold text-green-dark">{title}</h3>
+              {isRecommended && <span className="rounded-full bg-white px-2.5 py-1 text-xs font-bold text-green-dark">Recommended</span>}
+            </div>
+            <dl className="grid grid-cols-3 gap-2">
+              <div><dt className="text-xs text-muted-light">Cost</dt><dd className="mt-1 font-bold">{formatRouteCost(itinerary.totalCost)}</dd></div>
+              <div><dt className="text-xs text-muted-light">Duration</dt><dd className="mt-1 font-bold">{formatHours(itinerary.totalDuration)}</dd></div>
+              <div><dt className="text-xs text-muted-light">Transfers</dt><dd className="mt-1 font-bold">{itinerary.transfers}</dd></div>
+            </dl>
+            <p className="mt-3 border-t border-green-dark/15 pt-3 text-xs font-medium text-green-dark">
+              Compared with your recommended route: {getRouteTradeoffs(primary, itinerary).join(" · ")}.
+            </p>
+          </article>;
+        })}
+        {itineraries.length === 1 && <p className="text-xs text-muted">This is the only route that meets your filters.</p>}
       </div>}
       <Link to={routeSearchHref("/planner", request)} className="inline-flex rounded-2xl bg-green-pale px-5 py-3.5 font-bold text-sm text-green-dark no-underline focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-coral/40">Adjust search</Link>
     </div>

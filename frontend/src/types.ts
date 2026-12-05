@@ -26,6 +26,10 @@ export interface Itinerary {
   segments: RouteSegment[];
 }
 
+export interface RouteAlternatives {
+  alternatives: Itinerary[];
+}
+
 export interface SearchRequest {
   origin: string;
   destination: string;

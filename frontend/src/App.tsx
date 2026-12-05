@@ -11,7 +11,7 @@ function Shell({ children }: { children: ReactNode }) {
 
   return (
     <div className={`min-h-screen ${isWelcome ? "bg-night" : "bg-[radial-gradient(circle_at_85%_12%,var(--color-cloud-glow)_0,transparent_28%),var(--color-cloud)]"}`}>
-      <header className={`site-header z-20 mx-auto flex h-24 max-w-[118rem] items-center justify-between px-8 max-sm:mx-3 max-sm:h-20 max-sm:px-4 ${isWelcome ? "site-header--welcome absolute inset-x-0 top-0 text-white" : "site-header--inner relative mt-4"}`}>
+      <header className={`site-header z-20 mx-auto flex h-24 max-w-[118rem] items-center justify-between px-8 max-sm:mx-3 max-sm:h-20 max-sm:px-4 ${isWelcome ? "site-header--welcome absolute inset-x-0 top-0 text-white" : "site-header--inner sticky top-4 mt-4"}`}>
         <Link className={`flex items-center gap-3 font-display text-[1.5rem] font-bold no-underline ${isWelcome ? "text-white" : "text-navy"}`} to="/" aria-label="Wayfinder home">
           <span className={`grid size-12 place-items-center rounded-2xl text-xl text-white shadow-[0_.8rem_2rem_var(--color-coral-shadow)] ${isWelcome ? "bg-coral-bright" : "bg-coral"}`} aria-hidden="true">✦</span>
           <span className="flex flex-col leading-tight"><span>wayfinder</span><span className={`mt-1 font-sans text-[.9rem] font-medium tracking-wide ${isWelcome ? "text-blue-dim" : "text-muted-light"}`}>PLAN SMARTER · TRAVEL FURTHER</span></span>
