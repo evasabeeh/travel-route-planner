@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -18,7 +18,7 @@ vi.mock("react-leaflet", () => ({
   Polyline: () => <div data-testid="route-line" />,
   CircleMarker: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   Tooltip: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
-  useMap: () => ({ fitBounds: vi.fn(), setView: vi.fn() }),
+  useMap: () => ({ fitBounds: vi.fn(), setView: vi.fn(), invalidateSize: vi.fn() }),
 }));
 
 const itinerary: Itinerary = {
@@ -74,6 +74,70 @@ describe("ResultsPage", () => {
     expect(screen.getAllByText("₹64,260").length).toBeGreaterThan(0);
     await userEvent.click(screen.getByRole("button", { name: "Explain this route" }));
     expect(await screen.findByText(/calculated by the planner/i)).toBeVisible();
+  });
+
+  it("supports entering and exiting fullscreen map mode", async () => {
+    const originalRequestFullscreen = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "requestFullscreen");
+    const originalFullscreenElement = Object.getOwnPropertyDescriptor(document, "fullscreenElement");
+    const originalExitFullscreen = Object.getOwnPropertyDescriptor(document, "exitFullscreen");
+    let activeFullscreenElement: Element | null = null;
+    Object.defineProperty(document, "fullscreenElement", {
+      configurable: true,
+      get: () => activeFullscreenElement,
+    });
+    Object.defineProperty(HTMLElement.prototype, "requestFullscreen", {
+      configurable: true,
+      value: vi.fn(() => {
+        activeFullscreenElement = document.getElementById("route-map-title")?.parentElement ?? null;
+        document.dispatchEvent(new Event("fullscreenchange"));
+        return Promise.resolve();
+      }),
+    });
+    Object.defineProperty(document, "exitFullscreen", {
+      configurable: true,
+      value: vi.fn(() => {
+        activeFullscreenElement = null;
+        document.dispatchEvent(new Event("fullscreenchange"));
+        return Promise.resolve();
+      }),
+    });
+
+    try {
+      const user = userEvent.setup();
+      renderResults();
+      await screen.findByText("Recommended itinerary");
+      const showMap = screen.getByRole("button", { name: "Show map fullscreen" });
+      await user.click(showMap);
+      await waitFor(() => expect(showMap).toHaveAttribute("aria-pressed", "true"));
+
+      const detailsPanel = screen.getByRole("complementary", { name: "Fullscreen route details" });
+      expect(detailsPanel).toHaveTextContent("Paris → Berlin");
+      vi.spyOn(detailsPanel, "getBoundingClientRect").mockReturnValue(new DOMRect(32, 112, 360, 300));
+      vi.spyOn(screen.getByRole("group", { name: "Route map" }), "getBoundingClientRect")
+        .mockReturnValue(new DOMRect(0, 0, 1000, 700));
+      fireEvent.keyDown(screen.getByRole("button", { name: "Move route details panel" }), { key: "ArrowRight" });
+      expect(detailsPanel).toHaveStyle({ transform: "translate(20px, 0px)" });
+
+      const exitMap = screen.getByRole("button", { name: "Exit fullscreen map" });
+      await user.click(exitMap);
+      await waitFor(() => expect(exitMap).toHaveAttribute("aria-pressed", "false"));
+    } finally {
+      if (originalRequestFullscreen) {
+        Object.defineProperty(HTMLElement.prototype, "requestFullscreen", originalRequestFullscreen);
+      } else {
+        Reflect.deleteProperty(HTMLElement.prototype, "requestFullscreen");
+      }
+      if (originalFullscreenElement) {
+        Object.defineProperty(document, "fullscreenElement", originalFullscreenElement);
+      } else {
+        Reflect.deleteProperty(document, "fullscreenElement");
+      }
+      if (originalExitFullscreen) {
+        Object.defineProperty(document, "exitFullscreen", originalExitFullscreen);
+      } else {
+        Reflect.deleteProperty(document, "exitFullscreen");
+      }
+    }
   });
 
   it("renders a clear no-route error", async () => {

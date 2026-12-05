@@ -11,17 +11,26 @@ function Shell({ children }: { children: ReactNode }) {
 
   return (
     <div className={`min-h-screen ${isWelcome ? "bg-night" : "bg-[radial-gradient(circle_at_85%_12%,var(--color-cloud-glow)_0,transparent_28%),var(--color-cloud)]"}`}>
-      <header className={`z-20 mx-auto flex h-32 max-w-[118rem] items-center justify-between px-[2.8rem] max-sm:h-[6.4rem] max-sm:px-[1.8rem] ${isWelcome ? "absolute inset-x-0 top-0 text-white" : "relative"}`}>
-        <Link className={`flex items-center gap-2.5 font-display text-[1.35rem] font-bold no-underline ${isWelcome ? "text-white" : "text-navy"}`} to="/">
-          <span className={`grid size-12 place-items-center rounded-full text-white ${isWelcome ? "bg-coral-bright" : "bg-coral"}`}>✦</span>
-          <span>wayfinder</span>
+      <header className={`site-header z-20 mx-auto flex h-24 max-w-[118rem] items-center justify-between px-8 max-sm:mx-3 max-sm:h-20 max-sm:px-4 ${isWelcome ? "site-header--welcome absolute inset-x-0 top-0 text-white" : "site-header--inner relative mt-4"}`}>
+        <Link className={`flex items-center gap-3 font-display text-[1.5rem] font-bold no-underline ${isWelcome ? "text-white" : "text-navy"}`} to="/" aria-label="Wayfinder home">
+          <span className={`grid size-12 place-items-center rounded-2xl text-xl text-white shadow-[0_.8rem_2rem_var(--color-coral-shadow)] ${isWelcome ? "bg-coral-bright" : "bg-coral"}`} aria-hidden="true">✦</span>
+          <span className="flex flex-col leading-tight"><span>wayfinder</span><span className={`mt-1 font-sans text-[.9rem] font-medium tracking-wide ${isWelcome ? "text-blue-dim" : "text-muted-light"}`}>PLAN SMARTER · TRAVEL FURTHER</span></span>
         </Link>
-        <nav className="flex gap-7 max-sm:hidden" aria-label="Main navigation">
-          <a className={`text-sm no-underline ${isWelcome ? "text-blue-muted" : "text-slate"}`} href="#how-it-works">How it works</a>
-          <a className={`text-sm no-underline ${isWelcome ? "text-blue-muted" : "text-slate"}`} href="#about">About</a>
-        </nav>
+        <Link className="inline-flex items-center gap-2 rounded-full bg-coral px-5 py-3 text-sm font-bold text-white no-underline shadow-[0_.8rem_2rem_var(--color-coral-shadow)] transition hover:-translate-y-0.5 hover:bg-coral-hover max-sm:px-4 max-sm:py-2.5" to="/planner#planner">
+          Plan a trip <span aria-hidden="true">↗</span>
+        </Link>
       </header>
       {children}
+      <footer id="about" className={`site-footer mt-auto shrink-0 ${isWelcome ? "site-footer--dark" : ""}`}>
+        <div className="mx-auto flex max-w-[118rem] flex-wrap items-center justify-between gap-6 px-[2.8rem] py-8 max-sm:px-4">
+          <div>
+            <p className="font-display text-lg font-semibold">wayfinder</p>
+            <p className="mt-1 text-xs text-footer">Find a journey that fits your priorities.</p>
+          </div>
+          <p className="text-xs text-footer">Compare routes. Choose your way. Go further.</p>
+          <Link className="text-xs font-bold text-coral no-underline hover:underline" to="/planner">Start planning <span aria-hidden="true">→</span></Link>
+        </div>
+      </footer>
     </div>
   );
 }
@@ -29,27 +38,49 @@ function Shell({ children }: { children: ReactNode }) {
 function HomePage() {
   return (
     <main>
-      <section className="hero-panel mx-auto flex max-w-[118rem] items-center justify-between px-[2.8rem] pb-42 pt-30 max-sm:px-4 max-sm:pb-20 max-sm:pt-12">
-        <div className="animate-[welcome-fade-up_.8s_ease-out_both]">
-          <p className="mb-4 text-xs font-bold tracking-[.14em] text-muted">YOUR NEXT ADVENTURE STARTS HERE</p>
-          <h1 className="font-display text-[clamp(3rem,7vw,5.8rem)] font-bold leading-[.98] tracking-[-.07em] text-navy">Find the route<br /><em className="text-coral not-italic">worth taking.</em></h1>
-          <p className="mt-6 max-w-156 text-sm leading-7 text-slate">
-            Compare flights, trains and buses to build a smarter journey across the world.
-          </p>
-        </div>
-        <div className="route-orbit rotate-18 text-[10rem] text-border-green max-sm:hidden" aria-hidden="true">
-          <span className="route-orbit__core">✦</span>
-          <span className="route-orbit__dot route-orbit__dot--one" />
-          <span className="route-orbit__dot route-orbit__dot--two" />
+      <section className="planner-hero relative mx-auto mt-4 max-w-[118rem] overflow-hidden rounded-[3.6rem] px-22 py-[6.8rem] max-lg:px-10 max-sm:mx-3 max-sm:rounded-[2.4rem] max-sm:px-6 max-sm:py-12">
+        <div className="planner-hero__glow" aria-hidden="true" />
+        <div className="relative grid items-center gap-12 lg:grid-cols-[1.1fr_.9fr]">
+          <div className="animate-[welcome-fade-up_.8s_ease-out_both]">
+            <p className="mb-5 inline-flex items-center gap-2 rounded-full border border-coral/15 bg-white/80 px-3 py-2 text-xs font-bold tracking-[.12em] text-coral shadow-sm">
+              <span className="size-1.5 rounded-full bg-coral" aria-hidden="true" />
+              YOUR NEXT ADVENTURE STARTS HERE
+            </p>
+            <h1 className="font-display text-[clamp(3.2rem,6vw,6.4rem)] font-bold leading-[.94] tracking-[-.07em] text-navy">Plan less.<br /><em className="text-coral not-italic">Go further.</em></h1>
+            <p className="mt-6 max-w-156 text-base leading-7 text-slate">
+              Compare flights, trains and buses, then choose the route that fits your time, budget and travel style.
+            </p>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <span className="rounded-full border border-white bg-white/75 px-4 py-2 text-xs font-semibold text-slate shadow-sm">✦ Fastest or best value</span>
+              <span className="rounded-full border border-white bg-white/75 px-4 py-2 text-xs font-semibold text-slate shadow-sm">⌖ Routes across countries</span>
+            </div>
+          </div>
+          <div className="planner-visual-card relative mx-auto flex min-h-120 w-full max-w-2xl flex-col items-center justify-center overflow-hidden rounded-[3rem] border border-white/80 p-8 text-center shadow-[0_2.8rem_7rem_var(--color-shadow-dark)] max-sm:min-h-100 max-sm:rounded-[2.2rem]">
+            <div className="planner-visual-card__orb" aria-hidden="true" />
+            <div className="route-orbit planner-route-orbit relative z-10 rotate-12 text-[8rem] text-coral/70 max-sm:scale-75" aria-hidden="true">
+              <span className="route-orbit__core">✦</span>
+              <span className="route-orbit__dot route-orbit__dot--one" />
+              <span className="route-orbit__dot route-orbit__dot--two" />
+            </div>
+            <p className="relative z-10 mt-7 text-xs font-bold uppercase tracking-[.18em] text-blue-muted">A world of possibilities</p>
+            <p className="relative z-10 mt-2 font-display text-2xl font-semibold text-white">Your route, your rules.</p>
+          </div>
         </div>
       </section>
-      <section className="search-lift mx-auto -mt-10 max-w-372 px-[2.8rem] max-sm:px-4" aria-label="Route search">
+      <section id="planner" className="search-lift mx-auto mt-0 max-w-[118rem] scroll-mt-12 px-0 pb-16 pt-20 max-sm:px-4 max-sm:py-12" aria-label="Route search">
+        <div className="mb-8 flex flex-wrap items-end justify-between gap-3 px-2">
+          <div><p className="mb-2 text-xs font-bold uppercase tracking-[.14em] text-coral">Build your journey</p><h2 className="font-display text-[2rem] font-semibold">Start with the details</h2></div>
+          <p className="text-xs text-muted-light">Your route preferences stay yours to adjust.</p>
+        </div>
         <RouteSearch />
       </section>
-      <section className="mx-auto grid max-w-[118rem] grid-cols-3 gap-11 px-[2.8rem] py-[9.2rem] max-sm:grid-cols-1 max-sm:gap-7 max-sm:px-4 max-sm:pt-24" id="how-it-works">
-        <article className="border-t border-border-muted pt-[1.8rem]"><span className="font-display text-sm font-bold text-coral">01</span><h2 className="my-[1.8rem] mb-2 font-display text-sm font-semibold">Tell us where</h2><p className="leading-6 text-muted">Choose your origin and destination with quick autocomplete.</p></article>
-        <article className="border-t border-border-muted pt-[1.8rem]"><span className="font-display text-sm font-bold text-coral">02</span><h2 className="my-[1.8rem] mb-2 font-display text-sm font-semibold">Set your pace</h2><p className="leading-6 text-muted">Prioritize the fastest journey or the best value.</p></article>
-        <article className="border-t border-border-muted pt-[1.8rem]"><span className="font-display text-sm font-bold text-coral">03</span><h2 className="my-[1.8rem] mb-2 font-display text-sm font-semibold">Make it yours</h2><p className="leading-6 text-muted">Filter transport, transfers and compare every leg.</p></article>
+      <section className="mx-auto max-w-[118rem] px-[2.8rem] py-36 max-sm:px-4 max-sm:py-16" id="how-it-works">
+        <div className="mb-8 max-w-2xl"><p className="mb-3 text-xs font-bold uppercase tracking-[.14em] text-coral">A clearer way to travel</p><h2 className="font-display text-[clamp(2.4rem,4vw,3.8rem)] font-semibold tracking-tighter">From idea to itinerary.</h2><p className="mt-3 text-sm leading-6 text-slate">Set the priorities that matter, then explore a route you can understand at a glance.</p></div>
+        <div className="grid grid-cols-3 gap-5 max-md:grid-cols-1">
+          <article className="feature-card"><span className="feature-card__number">01</span><h3 className="mt-6 font-display text-2xl font-semibold">Choose your places</h3><p className="mt-3 text-sm leading-6 text-muted">Pick an origin and destination with quick country search.</p></article>
+          <article className="feature-card"><span className="feature-card__number">02</span><h3 className="mt-6 font-display text-2xl font-semibold">Set your priorities</h3><p className="mt-3 text-sm leading-6 text-muted">Optimize for speed or value, then filter transport and transfers.</p></article>
+          <article className="feature-card"><span className="feature-card__number">03</span><h3 className="mt-6 font-display text-2xl font-semibold">See every step</h3><p className="mt-3 text-sm leading-6 text-muted">Review your route on the map and compare journey details.</p></article>
+        </div>
       </section>
     </main>
   );

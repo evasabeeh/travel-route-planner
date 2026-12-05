@@ -23,3 +23,6 @@ frontend/coverage/
 frontend/test-results/
 frontend/.env
 /.env
+# Ignore local dotenv variants while keeping example templates tracked.
+.env.*
+!.env.example

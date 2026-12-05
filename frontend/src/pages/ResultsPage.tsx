@@ -76,16 +76,20 @@ export function ResultsPage() {
   }
 
   return (
-    <main className="mx-auto max-w-[118rem] px-[2.8rem] py-28 max-sm:px-4 max-sm:py-10">
-      <div className="mb-8 flex flex-wrap items-end justify-between gap-5">
+    <main className="mx-auto max-w-[118rem] px-[2.8rem] pb-24 pt-20 max-sm:px-4 max-sm:py-10">
+      <div className="mb-9 flex flex-wrap items-end justify-between gap-5">
         <div className="min-w-0">
-          <p className="mb-4 text-xs font-bold tracking-[.14em] text-muted">YOUR ROUTE</p>
-          <h1 className="break-words font-display text-[clamp(2rem,4vw,3.8rem)] font-bold tracking-[-.07em]">
+          <p className="mb-3 inline-flex items-center gap-2 rounded-full border border-coral/20 bg-white/80 px-3 py-1.5 text-xs font-bold tracking-[.12em] text-coral shadow-sm">
+            <span className="size-1.5 rounded-full bg-coral shadow-[0_0_0_.4rem_var(--color-coral-shadow)]" aria-hidden="true" />
+            YOUR JOURNEY
+          </p>
+          <h1 className="wrap-break-word font-display text-[clamp(2.4rem,4.5vw,4.4rem)] font-bold leading-[1.05] tracking-[-.06em]">
             {request.origin} <span className="text-coral" aria-hidden="true">→</span> {request.destination}
           </h1>
+          <p className="mt-3 text-sm text-slate">A route shaped around the way you want to travel.</p>
         </div>
         <div className="flex flex-wrap items-center gap-3 max-sm:w-full">
-          <button type="button" className="rounded-2xl border border-border-soft bg-white px-4 py-3 text-sm font-bold text-slate hover:border-coral focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-coral/40 max-sm:flex-1" onClick={copyRouteLink}>
+          <button type="button" className="rounded-2xl border border-border-soft bg-white px-5 py-3.5 text-sm font-bold text-slate shadow-[0_.8rem_2rem_var(--color-shadow)] transition hover:-translate-y-0.5 hover:border-coral hover:shadow-[0_1rem_2.4rem_var(--color-shadow-dark)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-coral/40 max-sm:flex-1" onClick={copyRouteLink}>
             Copy route link
           </button>
         </div>
@@ -95,7 +99,7 @@ export function ResultsPage() {
       {isLoading && <LoadingState />}
       {isError && <ErrorState message={error instanceof Error ? error.message : "API unavailable. Check that the routing API is running, then retry."} />}
       {isError && <button type="button" className="mt-4 rounded-2xl bg-navy px-5 py-3.5 font-bold text-white focus-visible:ring-4 focus-visible:ring-coral/40" onClick={() => refetchPrimary()}>Retry route search</button>}
-      {data && alternateRequest && <div className="grid grid-cols-[1.1fr_.9fr] gap-[2.2rem] max-md:grid-cols-1">
+      {data && alternateRequest && <div className="grid grid-cols-[1.05fr_.95fr] items-start gap-7 max-lg:grid-cols-1">
         <section aria-label="Itinerary details">
           <RouteSummary itinerary={data} />
           <ItineraryCard itinerary={data} />

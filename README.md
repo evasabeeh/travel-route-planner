@@ -30,7 +30,7 @@
 
 - C++11 compiler with MinGW or MSVC
 - CMake 3.15 or newer
-- Node.js 18 or newer and npm
+- Node.js 20.19+, 22.13+, or 24+ and npm
 
 ### Clean setup
 
@@ -49,6 +49,7 @@ Install and run the frontend in a second terminal:
 ```powershell
 cd frontend
 npm install
+npm run lint
 npm run dev
 ```
 
@@ -235,6 +236,7 @@ substitute route data.
 Run frontend tests and generate a local coverage report with:
 
 ```text
+npm run lint
 npm test
 npm run test:coverage
 npm run analyze

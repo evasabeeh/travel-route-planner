@@ -17,8 +17,10 @@ endif()
 
 if(MSVC)
     target_compile_options(travel PRIVATE /W4 /permissive-)
+    target_compile_options(travel_api PRIVATE /W4 /permissive-)
 else()
     target_compile_options(travel PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(travel_api PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
 include(CTest)
